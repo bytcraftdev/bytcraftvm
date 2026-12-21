@@ -1,0 +1,19 @@
+-- SPDX-License-Identifier: MIT
+from RattleGenerated.Prelude use ThisTarget, ◌≤◌, ◌-◌
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.bytcraftvm.crate.given use vm-run-given, validator-validate-given
+
+-- Backwards jumps are legal: fuel, not the guest PC, is the variant.
+abbrev pub vm-run {𝓁} : vm-run-given {𝓁, _}
+vm-run = record {
+  loop-fuel = λ now. now.fuel ≤ now.max_steps;
+  loop-fuel-measure = λ now. now.fuel;
+}
+
+-- Preflight scans a bounded number of instruction records.
+abbrev pub validator-validate {𝓁} : validator-validate-given {𝓁, _}
+validator-validate = record {
+  loop-i = λ now. now.i ≤ now.limit;
+  loop-i-measure = λ now. now.limit - now.i;
+}

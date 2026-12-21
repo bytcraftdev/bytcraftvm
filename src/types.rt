@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+//! Fixed-size VM data. Each instruction is exactly two bytes.
+pub const PROGRAM_SLOTS: usize = 256;
+pub const STACK_WORDS: usize = 64;
+pub const MEMORY_WORDS: usize = 64;
+pub const OUTPUT_WORDS: usize = 32;
+
+/// Push the unsigned immediate byte.
+pub const PUSH: u8 = 0;
+/// Discard the top stack word.
+pub const POP: u8 = 1;
+/// Duplicate the top stack word.
+pub const DUP: u8 = 2;
+/// Push the scratch word at the immediate address.
+pub const LOAD: u8 = 3;
+/// Pop into the scratch word at the immediate address.
+pub const STORE: u8 = 4;
+/// Add modulo 2^32.
+pub const ADD: u8 = 5;
+/// Subtract modulo 2^32.
+pub const SUB: u8 = 6;
+/// Multiply modulo 2^32.
+pub const MUL: u8 = 7;
+/// Unsigned division; zero divisor is a typed fault.
+pub const DIV: u8 = 8;
+/// Jump to the immediate instruction index.
+pub const JMP: u8 = 9;
+/// Pop a word; jump to the immediate index if zero.
+pub const JZ: u8 = 10;
+/// Return the top word (zero for an empty stack).
+pub const HALT: u8 = 11;
+/// Push 1 if equal, otherwise 0.
+pub const EQ: u8 = 12;
+/// Push 1 if left operand is less than right, otherwise 0.
+pub const LT: u8 = 13;
+/// Pop into the output arena, only if host-authorized.
+pub const EMIT: u8 = 14;
+
+#[derive(Drop)]
+pub struct Program {
+    pub code: [[u8; 2]; PROGRAM_SLOTS],
+    pub len: usize,
+}
+
+#[derive(Drop)]
+pub enum ExecStatus {
+    Ok(u32),
+    OutOfFuel,
+    StackOverflow,
+    StackUnderflow,
+    OutOfBoundsMemory,
+    InvalidOpcode,
+    DivideByZero,
+    OutputFull,
+    InvalidProgram,
+    InvalidJump,
+    CapabilityDenied,
+}
+
+/// State belongs to one run; only the host sets the capability.
+/// sp and out_len count live words, never addresses into host memory.
+#[derive(Drop)]
+pub struct State {
+    pub pc: usize,
+    pub sp: usize,
+    pub stack: [u32; STACK_WORDS],
+    pub memory: [u32; MEMORY_WORDS],
+    pub output: [u32; OUTPUT_WORDS],
+    pub out_len: usize,
+    pub allow_emit: bool,
+}
+
+/// (status, charged attempts, remaining fuel, output words, output length).
+pub type Report = (ExecStatus, u32, u32, [u32; OUTPUT_WORDS], usize);

@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+//! Preflight is bounded and independent of guest control flow.
+use crate::types::*;
+
+/// Check all active instruction records, including unreachable ones.
+/// Memory operands are intentionally checked at execution time.
+#[total]
+pub fn validate(program: &Program) -> Option<ExecStatus> {
+    if program.len == 0 || program.len > PROGRAM_SLOTS {
+        return Some(ExecStatus::InvalidProgram);
+    }
+    let limit = program.len;
+    let mut i = 0usize;
+    while i < limit {
+        // This guard also makes each physical access independently safe.
+        if i >= PROGRAM_SLOTS {
+            return Some(ExecStatus::InvalidProgram);
+        }
+        let opcode = program.code[i][0];
+        let operand = program.code[i][1] as usize;
+        if opcode > EMIT {
+            return Some(ExecStatus::InvalidOpcode);
+        }
+        if opcode == JMP || opcode == JZ {
+            if operand >= program.len {
+                return Some(ExecStatus::InvalidJump);
+            }
+        } else if opcode != PUSH && opcode != LOAD && opcode != STORE && operand != 0 {
+            return Some(ExecStatus::InvalidProgram);
+        }
+        i += 1;
+    }
+    None
+}

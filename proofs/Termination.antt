@@ -1,0 +1,15 @@
+-- SPDX-License-Identifier: MIT
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌, ◌-◌
+from std.Path use ◌≡◌
+
+-- Positive fuel strictly decreases when charged.
+pub charge-decreases : (fuel : ℕ) → 0 < fuel → fuel - 1 < fuel
+charge-decreases fuel positive = omega
+
+-- The charged count and remaining fuel account for the entire budget.
+pub account-budget : (budget fuel : ℕ) → fuel ≤ budget → (budget - fuel) + fuel ≡ budget
+account-budget budget fuel bounded = omega
+
+-- The derived charged count cannot exceed the initial budget.
+pub step-bound : (budget fuel : ℕ) → budget - fuel ≤ budget
+step-bound budget fuel = omega

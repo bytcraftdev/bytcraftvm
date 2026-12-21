@@ -1,0 +1,14 @@
+-- SPDX-License-Identifier: MIT
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌, ◌-◌
+
+-- A nonempty bounded stack has a valid top index.
+pub top-index : (sp cap : ℕ) → 0 < sp → sp ≤ cap → sp - 1 < cap
+top-index sp cap nonempty bounded = omega
+
+-- Both operand indices are bounded.
+pub binary-indices : (sp cap : ℕ) → 2 ≤ sp → sp ≤ cap → (sp - 2 < cap) × (sp - 1 < cap)
+binary-indices sp cap two bounded = (omega, omega)
+
+-- An append may fill the arena but never exceed it.
+pub append-bound : (used cap : ℕ) → used < cap → used + 1 ≤ cap
+append-bound used cap space = omega

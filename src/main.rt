@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: MIT
+#![targets("x86_64-linux")]
+#![total(derives)]
+mod types;
+mod validator;
+mod vm;
+
+use crate::types::*;
+use std::io;
+
+/// Decode a fixed four-byte little-endian field.
+#[total]
+fn le_word(bytes: [u8; 4]) -> u32 {
+    (bytes[0] as u32) | ((bytes[1] as u32) << 8) |
+    ((bytes[2] as u32) << 16) | ((bytes[3] as u32) << 24)
+}
+
+/// The host adapter reads one framed request from stdin. EOF ends the program.
+/// It is deliberately outside the core totality claim: host I/O can block.
+#[unconfined]
+fn read_byte() -> Result<Option<u8>, ()> {
+    let mut byte = [0u8; 1];
+    match io::read(0, &mut byte) {
+        Ok(0) => Ok(None),
+        Ok(1) => Ok(Some(byte[0])),
+        _ => Err(()),
+    }
+}
+
+#[unconfined]
+fn main() -> u8 {
+    // Wire header: little-endian u32 fuel, u32 input, u8 allow_emit.
+    let mut header = [0u8; 9];
+    for i in 0..9 {
+        match read_byte() {
+            Ok(Some(byte)) => header[i] = byte,
+            _ => { println!("status=InvalidPacket"); return 2; }
+        }
+    }
+    if header[8] > 1 {
+        println!("status=InvalidPacket");
+        return 2;
+    }
+    let fuel = le_word([header[0], header[1], header[2], header[3]]);
+    let input = le_word([header[4], header[5], header[6], header[7]]);
+    let mut program = Program { code: [[0; 2]; PROGRAM_SLOTS], len: 0 };
+    loop {
+        match read_byte() {
+            Ok(None) => break,
+            Ok(Some(opcode)) => {
+                if program.len >= PROGRAM_SLOTS {
+                    println!("status=InvalidPacket");
+                    return 2;
+                }
+                match read_byte() {
+                    Ok(Some(operand)) => {
+                        program.code[program.len] = [opcode, operand];
+                        program.len += 1;
+                    }
+                    _ => { println!("status=InvalidPacket"); return 2; }
+                }
+            }
+            Err(()) => { println!("status=InvalidPacket"); return 2; }
+        }
+    }
+    let (status, steps, remaining, output, output_len) =
+        vm::run(&program, input, fuel, header[8] == 1);
+    match status {
+        ExecStatus::Ok(value) => { println!("status=Ok"); println!("value={}", value); }
+        ExecStatus::OutOfFuel => println!("status=OutOfFuel"),
+        ExecStatus::StackOverflow => println!("status=StackOverflow"),
+        ExecStatus::StackUnderflow => println!("status=StackUnderflow"),
+        ExecStatus::OutOfBoundsMemory => println!("status=OutOfBoundsMemory"),
+        ExecStatus::InvalidOpcode => println!("status=InvalidOpcode"),
+        ExecStatus::DivideByZero => println!("status=DivideByZero"),
+        ExecStatus::OutputFull => println!("status=OutputFull"),
+        ExecStatus::InvalidProgram => println!("status=InvalidProgram"),
+        ExecStatus::InvalidJump => println!("status=InvalidJump"),
+        ExecStatus::CapabilityDenied => println!("status=CapabilityDenied"),
+    }
+    println!("steps={}", steps);
+    println!("remaining={}", remaining);
+    for i in 0..OUTPUT_WORDS {
+        if i < output_len { println!("emit={}", output[i]); }
+    }
+    0
+}

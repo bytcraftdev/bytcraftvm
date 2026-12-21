@@ -1,0 +1,11 @@
+-- SPDX-License-Identifier: MIT
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.bytcraftvm.crate.proofs.Safety use top-index, binary-indices, append-bound
+from Rattle.bytcraftvm.crate.proofs.Termination use charge-decreases, account-budget, step-bound
+
+pub mod Safety
+pub mod Termination
+
+-- No admissions, axioms, or skipped proof targets. These are candidate
+-- proof terms until the upstream checker accepts the complete build.
+pub ruleset default_tactic = (auto, with_elements, top-index, binary-indices, append-bound, charge-decreases, account-budget, step-bound)

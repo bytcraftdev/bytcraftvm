@@ -1,0 +1,38 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      rattle_proofs:
+        description: Run Rattle on a provisioned Linux runner
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  assembler:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -v
+      - run: python -m py_compile tools/assemble.py tests/smoke.py benchmarks/run.py
+
+  # Only manually selected runs on a trusted, pre-provisioned runner.
+  # Set RATTLE_ROOT on that runner; bootstrap is not a lightweight CI step.
+  proofs:
+    if: github.event_name == 'workflow_dispatch' && inputs.rattle_proofs
+    runs-on: [self-hosted, linux, x64, rattle]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and build
+        run: bash tools/build-rattle.sh
+      - name: Actual VM smoke tests
+        run: python3 -m tests.smoke build/bytcraftvm

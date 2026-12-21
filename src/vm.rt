@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: MIT
+//! No allocation, unsafe code, I/O, recursion, or guest-controlled host pointers.
+use crate::types::*;
+use crate::validator::validate;
+
+/// One guarded stack append. A failed operation changes no stack words.
+#[total]
+fn push(s: &mut State, word: u32) -> Option<ExecStatus> {
+    if s.sp >= STACK_WORDS {
+        return Some(ExecStatus::StackOverflow);
+    }
+    s.stack[s.sp] = word;
+    s.sp += 1;
+    None
+}
+
+/// Perform one binary operation atomically on the top two words.
+#[total]
+fn binary(s: &mut State, opcode: u8) -> Option<ExecStatus> {
+    if s.sp < 2 || s.sp > STACK_WORDS {
+        return Some(ExecStatus::StackUnderflow);
+    }
+    let left = s.stack[s.sp - 2];
+    let right = s.stack[s.sp - 1];
+    let value = match opcode {
+        ADD => left.wrapping_add(right),
+        SUB => left.wrapping_sub(right),
+        MUL => left.wrapping_mul(right),
+        DIV => {
+            if right == 0 {
+                return Some(ExecStatus::DivideByZero);
+            }
+            left / right
+        }
+        EQ => if left == right { 1 } else { 0 },
+        LT => if left < right { 1 } else { 0 },
+        _ => return Some(ExecStatus::InvalidOpcode),
+    };
+    s.stack[s.sp - 2] = value;
+    s.sp -= 1;
+    None
+}
+
+/// Dispatch using only the caller-owned state. Even a caller that bypasses
+/// preflight cannot turn an operand into a host address.
+#[total]
+fn dispatch(s: &mut State, program: &Program) -> Option<ExecStatus> {
+    if program.len == 0 || program.len > PROGRAM_SLOTS {
+        return Some(ExecStatus::InvalidProgram);
+    }
+    if s.pc >= program.len || s.pc >= PROGRAM_SLOTS {
+        return Some(ExecStatus::InvalidJump);
+    }
+    if s.sp > STACK_WORDS {
+        return Some(ExecStatus::StackOverflow);
+    }
+    if s.out_len > OUTPUT_WORDS {
+        return Some(ExecStatus::OutputFull);
+    }
+    let opcode = program.code[s.pc][0];
+    let operand = program.code[s.pc][1] as usize;
+    if opcode > EMIT {
+        return Some(ExecStatus::InvalidOpcode);
+    }
+    if opcode != PUSH && opcode != LOAD && opcode != STORE &&
+       opcode != JMP && opcode != JZ && operand != 0 {
+        return Some(ExecStatus::InvalidProgram);
+    }
+    s.pc += 1;
+    match opcode {
+        PUSH => push(s, operand as u32),
+        POP => {
+            if s.sp == 0 { return Some(ExecStatus::StackUnderflow); }
+            s.sp -= 1;
+            None
+        }
+        DUP => {
+            if s.sp == 0 { return Some(ExecStatus::StackUnderflow); }
+            let word = s.stack[s.sp - 1];
+            push(s, word)
+        }
+        LOAD => {
+            if operand >= MEMORY_WORDS { return Some(ExecStatus::OutOfBoundsMemory); }
+            let word = s.memory[operand];
+            push(s, word)
+        }
+        STORE => {
+            if operand >= MEMORY_WORDS { return Some(ExecStatus::OutOfBoundsMemory); }
+            if s.sp == 0 { return Some(ExecStatus::StackUnderflow); }
+            s.memory[operand] = s.stack[s.sp - 1];
+            s.sp -= 1;
+            None
+        }
+        ADD | SUB | MUL | DIV | EQ | LT => binary(s, opcode),
+        JMP => {
+            if operand >= program.len || operand >= PROGRAM_SLOTS {
+                return Some(ExecStatus::InvalidJump);
+            }
+            s.pc = operand;
+            None
+        }
+        JZ => {
+            if operand >= program.len || operand >= PROGRAM_SLOTS {
+                return Some(ExecStatus::InvalidJump);
+            }
+            if s.sp == 0 { return Some(ExecStatus::StackUnderflow); }
+            if s.stack[s.sp - 1] == 0 { s.pc = operand; }
+            s.sp -= 1;
+            None
+        }
+        HALT => {
+            if s.sp == 0 { Some(ExecStatus::Ok(0)) }
+            else { Some(ExecStatus::Ok(s.stack[s.sp - 1])) }
+        }
+        EMIT => {
+            if !s.allow_emit { return Some(ExecStatus::CapabilityDenied); }
+            if s.out_len >= OUTPUT_WORDS { return Some(ExecStatus::OutputFull); }
+            if s.sp == 0 { return Some(ExecStatus::StackUnderflow); }
+            s.output[s.out_len] = s.stack[s.sp - 1];
+            s.out_len += 1;
+            s.sp -= 1;
+            None
+        }
+        _ => Some(ExecStatus::InvalidOpcode),
+    }
+}
+
+/// Pure state transition: consumes an explicit state and returns its successor.
+/// No external mutable state, clocks, randomness, or I/O. None means continue;
+/// Some means stop. Terminal states must not be resumed. Only run meters calls.
+#[total]
+pub fn step(mut state: State, program: &Program) -> (State, Option<ExecStatus>) {
+    let status = dispatch(&mut state, program);
+    (state, status)
+}
+
+/// One fuel unit is reserved before every dispatch, including HALT and faults.
+#[total]
+fn charge(fuel: u32) -> u32
+    requires { 0 < fuel }
+    ensures { result + 1 ≡ fuel }
+{
+    fuel - 1
+}
+
+/// Construct a bounded report, defensively rejecting an inconsistent state.
+#[total]
+fn finish(s: State, status: ExecStatus, budget: u32, fuel: u32) -> Report
+    requires { fuel ≤ budget }
+    ensures accounting { result.1 + result.2 ≡ budget }
+    ensures bound { specs.bounded result.1 budget }
+    ensures output_bound { specs.bounded result.4 32 }
+{
+    if s.out_len > OUTPUT_WORDS {
+        return (ExecStatus::OutputFull, budget - fuel, fuel, [0; OUTPUT_WORDS], 0);
+    }
+    (status, budget - fuel, fuel, s.output, s.out_len)
+}
+
+/// Run a fresh VM. Input initializes scratch[0]; every other word starts at zero.
+/// The charged-attempt count plus remaining fuel equals the caller's budget.
+#[total]
+pub fn run(program: &Program, input: u32, max_steps: u32, allow_emit: bool) -> Report
+    ensures budget { result.1 + result.2 ≡ max_steps }
+    ensures bound { specs.bounded result.1 max_steps }
+    ensures output_bound { specs.bounded result.4 32 }
+{
+    match validate(program) {
+        Some(error) => return (error, 0, max_steps, [0; OUTPUT_WORDS], 0),
+        None => {}
+    }
+    let mut s = State {
+        pc: 0, sp: 0, stack: [0; STACK_WORDS],
+        memory: [0; MEMORY_WORDS], output: [0; OUTPUT_WORDS],
+        out_len: 0, allow_emit,
+    };
+    s.memory[0] = input;
+    let mut fuel = max_steps;
+    while fuel > 0 {
+        fuel = charge(fuel);
+        let (next, status) = step(s, program);
+        s = next;
+        match status {
+            Some(status) => return finish(s, status, max_steps, fuel),
+            None => {}
+        }
+    }
+    finish(s, ExecStatus::OutOfFuel, max_steps, fuel)
+}

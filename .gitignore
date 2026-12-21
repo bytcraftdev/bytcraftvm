@@ -1,0 +1,16 @@
+# Rattle / Bazel
+/build/
+/bazel-*
+*.rti
+
+# Python development tooling
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local configuration and editor state
+.env
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
