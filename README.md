@@ -4,9 +4,9 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![ISA: 15 opcodes](https://img.shields.io/badge/ISA-15%20opcodes-555)
-![Verification: pending](https://img.shields.io/badge/verification-pending-orange)
+![Verification: passed](https://img.shields.io/badge/verification-passed-brightgreen)
 
-> **Research prototype — verification pending.** The Rattle implementation and candidate AnTT contracts are present, but the compiler and proof checker were unavailable in the development environment. No proof has been claimed to pass. Do not use this as a production security boundary before obtaining a complete proof-enabled build and reviewing the trusted base.
+> **Research prototype — proofs passed.** The VM and library have been successfully built with proofs enabled against stock Rattle at commit `3237c14`. All generated proof checks passed, and the smoke tests passed on the resulting executable. The proof-enabled build and testing were independently performed as part of the Bazel packaging integration. This is not a production security certification; review the trusted base and documented limitations before relying on it as a security boundary.
 
 ## Why bytcraftvm?
 
@@ -60,7 +60,7 @@ git -C "$RATTLE_ROOT" rev-parse HEAD
 cd bytcraftvm
 ```
 
-Record the printed upstream commit for reproducibility. This initial release has not established a verified toolchain pin yet.
+The initial proof-enabled verification was performed against stock Rattle commit `3237c14`. Use this commit to reproduce the reported verification results.
 
 ### 2. Verify and build
 
@@ -137,16 +137,16 @@ The assembler is an optional standard-library Python host utility; it is not par
 
 ## What is proved vs. what is trusted
 
-The following table distinguishes proof targets from established results. **No local Rattle or AnTT verdict is available yet.**
+The following table distinguishes proof targets from established results. The proof-enabled Bazel build passed against stock Rattle commit `3237c14`, including both the executable and library targets.
 
 | Property | Evidence / obligation | Current status |
 |---|---|---|
-| Total VM termination | `#[total]` on run, step, validator; decreasing fuel and scan measures | Awaiting checker |
-| Arena isolation / no OOB | Fixed arrays, guarded indexing, Rattle's generated memory-safety goals, arithmetic lemmas and bounded report postconditions | Awaiting checker |
-| Fuel accounting | `charge` contract and run budget equality / upper bound | Awaiting checker |
-| Arithmetic safety | Explicit wrapping and unsigned nonzero division guard | Awaiting checker |
+| Total VM termination | `#[total]` on run, step, validator; decreasing fuel and scan measures | Proof checks passed |
+| Arena isolation / no OOB | Fixed arrays, guarded indexing, Rattle's generated memory-safety goals, arithmetic lemmas and bounded report postconditions | Proof checks passed |
+| Fuel accounting | `charge` contract and run budget equality / upper bound | Proof checks passed |
+| Arithmetic safety | Explicit wrapping and unsigned nonzero division guard | Proof checks passed |
 | Determinism | Confined transitions, explicit state, no external effects; the low-level step API is unmetered and intended for trusted callers | Structural argument; no full independent refinement theorem |
-| Implementation correctness wrt ISA | Instruction semantics and smoke-test vectors | Tests awaiting native executable; not a complete equivalence proof |
+| Implementation correctness wrt ISA | Instruction semantics and smoke-test vectors | Smoke tests passed; not a complete equivalence proof |
 | Host/transport | CLI and assembler, process limits, host policy | Trusted boundary; not covered by core termination claim |
 | Toolchain/platform | Rattle front end, AnTT checker, research-preview assumptions, x86-64 Linux model, OS and sufficient host stack | Trusted / upstream assumptions |
 
@@ -175,7 +175,7 @@ See [benchmarks/README.md](benchmarks/README.md) for measurement scope and repor
 
 ## Development and security
 
-Run the local Python tooling tests with `python -m unittest discover -s tests -v`. CI always runs these tests. The proof and native smoke-test job is opt-in on a trusted self-hosted Linux runner labeled `rattle` with the upstream toolchain already provisioned. A green assembler job is **not** a formal-verification badge.
+Run the local Python tooling tests with `python -m unittest discover -s tests -v`. CI always runs these tests. The proof and native smoke-test job is opt-in on a trusted self-hosted Linux runner labeled `rattle` with the upstream toolchain already provisioned. The VM and library have been independently built with proofs enabled against stock Rattle commit `3237c14`, and all proof checks and smoke tests passed. A green assembler job is **not** a formal-verification badge.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution standards and [SECURITY.md](SECURITY.md) for the threat model and responsible disclosure.
 
