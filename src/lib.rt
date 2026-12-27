@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: MIT
+//! The VM as a library. The command line is in main.rt.
+#![targets("x86_64-linux")]
+#![total(derives)]
+pub mod types;
+pub mod validator;
+pub mod vm;

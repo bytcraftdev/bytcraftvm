@@ -1,7 +1,16 @@
-load("@rattle//bazel:rules.bzl", "rattle_binary")
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library")
 
 rattle_binary(
     name = "bytcraftvm",
     deps = ["@rattle//library/std"],
     o3 = True,
+)
+
+# The VM without the command line, for other projects: `use bytcraftvm::vm::run;`.
+# Rattle takes a crate's name up to the first dot, so this is the crate `bytcraftvm` too,
+# and the same files in proofs/ prove it.
+rattle_library(
+    name = "bytcraftvm.lib",
+    srcs = glob(["src/**"], exclude = ["src/main.rt"]),
+    deps = ["@rattle//library/std"],
 )

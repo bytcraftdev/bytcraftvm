@@ -1,0 +1,12 @@
+"""bytcraftvm: a small bytecode VM with fixed limits, written in Rattle."""
+
+module(
+    name = "bytcraftvm",
+    version = "0.1.0",
+)
+
+# Rattle is in no registry, so this names no version. The project that you build says where
+# Rattle is, for example with this, where build/rattle is the compiler:
+#
+#     local_path_override(module_name = "rattle", path = "/path/to/rattle/rattle")
+bazel_dep(name = "rattle")
